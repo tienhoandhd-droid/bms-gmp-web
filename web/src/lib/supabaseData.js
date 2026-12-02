@@ -11,6 +11,7 @@
 // ============================================================
 import { docView, goiRPC, supabase } from './bmsClient'
 import { SUPABASE_URL } from './config'
+import { phongTrongPhamViMail } from '../features/pressure/pressureRoomScope'
 
 // ---- Máy trạng thái sự cố: MÃ trong DB ↔ NHÃN mà UI (STATUS_FLOW) dùng ----
 // DB lưu MÃ (CHUA_XU_LY,…); UI mockup khóa state bằng nhãn tiếng Việt.
@@ -263,7 +264,24 @@ export async function layCamBienDungHinh(signal) {
   return { error: null, rows: data || [] }
 }
 
-// Chênh áp theo AHU (tab Sự cố) — RPC rpc_chenh_ap_theo_ahu (đã lọc khu). Trả {rows,error}.
+// Phạm vi cảnh báo mail DP: đọc cấu hình và phòng đặc cách, không suy từ sự cố đang mở.
+export async function layPhongTheoDoiChenhAp(khuChoPhep = null, signal) {
+  if (Array.isArray(khuChoPhep) && khuChoPhep.length === 0) return { error: null, phong: [] }
+  const [config, rooms] = await Promise.all([
+    docView('xem_cau_hinh_he_thong', q => q.select('key,value_hien_thi').in('key',
+      ['canh_bao_khu_vuc', 'canh_bao_muc_uu_tien', 'canh_bao_loai_cam_bien']), { signal }),
+    docView('phong_sach', q => {
+      const query = q.select('ma_phong,khu_vuc,muc_uu_tien,kich_hoat,canh_bao_bat_buoc').eq('kich_hoat', true)
+      return khuChoPhep === null ? query : query.in('khu_vuc', khuChoPhep)
+    }, { signal }),
+  ])
+  const error = config.error || rooms.error
+  if (error) return { error, phong: null }
+  const values = Object.fromEntries((config.data || []).map(r => [r.key, r.value_hien_thi]))
+  return { error: null, phong: (rooms.data || []).filter(r => phongTrongPhamViMail(r, values)).map(r => r.ma_phong) }
+}
+
+// Chênh áp theo AHU — RPC rpc_chenh_ap_theo_ahu (đã lọc khu). Trả {rows,error}.
 // giaTri = TB 5′ cuối của bucket giờ mới nhất (nguồn "phút gần nhất" phủ đủ mọi phòng).
 export async function layChenhApTheoAhu(signal) {
   const { data, error } = await goiRPC('rpc_chenh_ap_theo_ahu', {}, { signal })

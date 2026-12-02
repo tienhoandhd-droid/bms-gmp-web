@@ -15,14 +15,14 @@ const workflow = readFileSync(
   'utf8',
 )
 
-async function taiPressureData(t, { goiRPC, fetchImpl }) {
+async function taiPressureData(t, { goiRPC, fetchImpl, docView = async () => ({ data: [], error: null }) }) {
   const previousGlobals = Object.fromEntries([
     '__pressureDocView',
     '__pressureGoiRpc',
     '__pressureSupabase',
     '__pressureSupabaseUrl',
   ].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
-  globalThis.__pressureDocView = async () => ({ data: [], error: null })
+  globalThis.__pressureDocView = docView
   globalThis.__pressureGoiRpc = goiRPC
   globalThis.__pressureSupabase = null
   globalThis.__pressureSupabaseUrl = 'https://supabase.test'
@@ -44,7 +44,11 @@ async function taiPressureData(t, { goiRPC, fetchImpl }) {
       else delete globalThis[key]
     }
   })
-  return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${Math.random()}`)
+  const resolvedSource = source.replace(
+    "'../features/pressure/pressureRoomScope'",
+    JSON.stringify(new URL('../src/features/pressure/pressureRoomScope.js', import.meta.url).href),
+  )
+  return import(`data:text/javascript;base64,${Buffer.from(resolvedSource).toString('base64')}#${Math.random()}`)
 }
 
 function choDenKhiHuy(signal) {
@@ -53,6 +57,33 @@ function choDenKhiHuy(signal) {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true })
   })
 }
+
+test('pressure mail scope reads current config and exceptional rooms; fails closed on read errors', async t => {
+  let fail = false;
+  const areaFilters = [];
+  const api = await taiPressureData(t, {
+    docView: async (table, build) => {
+      const query = { select() { return this }, in(column, values) { if (column === 'khu_vuc') areaFilters.push(values); return this }, eq() { return this } };
+      build(query);
+      if (fail) return { error: { message: 'offline' }, data: null };
+      return { error: null, data: table === 'xem_cau_hinh_he_thong' ? [
+        { key: 'canh_bao_khu_vuc', value_hien_thi: 'Q2' },
+        { key: 'canh_bao_muc_uu_tien', value_hien_thi: 'P1,P2' },
+      ] : [
+        { ma_phong: 'Q2.A', khu_vuc: 'Q2', muc_uu_tien: 'P3', kich_hoat: true, canh_bao_bat_buoc: true },
+        { ma_phong: 'Q2.B', khu_vuc: 'Q2', muc_uu_tien: 'P3', kich_hoat: true },
+        { ma_phong: 'C1.A', khu_vuc: 'C1', muc_uu_tien: 'P1', kich_hoat: true },
+      ] };
+    },
+  });
+  assert.deepEqual(await api.layPhongTheoDoiChenhAp(['Q2']), { error: null, phong: ['Q2.A'] });
+  assert.deepEqual(areaFilters, [['Q2']]);
+  assert.deepEqual(await api.layPhongTheoDoiChenhAp([]), { error: null, phong: [] });
+  fail = true;
+  const result = await api.layPhongTheoDoiChenhAp();
+  assert.equal(result.phong, null);
+  assert.equal(result.error.message, 'offline');
+});
 
 test('pressure tab opens an active-viewer session and reads only while visible', () => {
   assert.match(component, /createPressureViewerSession/)

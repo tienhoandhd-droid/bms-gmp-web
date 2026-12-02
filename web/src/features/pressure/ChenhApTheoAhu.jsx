@@ -13,12 +13,14 @@ import {
   dungXemChenhAp,
   layCamBienDungHinh,
   layChenhApTheoAhu,
+  layPhongTheoDoiChenhAp,
 } from "../../lib/supabaseData";
 import {
   createPressureViewerId,
   createPressureViewerSession,
   isPressureViewerActive,
 } from "./pressureViewerSession";
+import { locPhongChenhAp } from "./pressureRoomScope";
 // Bảng CHÊNH ÁP THEO AHU (tab Sự cố gần đây) — yêu cầu (dải giới hạn) + kết quả (TB
 // 5′ cuối của bucket giờ mới nhất), gom theo AHU. Không đạt: Mức 1/2 (P1/P2) = ĐỎ ·
 // Mức 3 (P3) = VÀNG. Đạt = xanh. Thiếu dữ liệu = xám. Có bộ lọc khu/AHU riêng.
@@ -26,6 +28,9 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
   const [rows, setRows] = React.useState(null);   // null = đang tải
   const [khu, setKhu] = React.useState("ALL");
   const [ahuLoc, setAhuLoc] = React.useState("ALL");
+  const [phamVi, setPhamVi] = React.useState("ALL");
+  const [phongTheoDoi, setPhongTheoDoi] = React.useState(null);
+  const [loiPhamVi, setLoiPhamVi] = React.useState(false);
   const [dangTai10Phut, setDangTai10Phut] = React.useState(false);
   const [chiTiet, setChiTiet] = React.useState(null);      // phòng đang mở drawer chi tiết (Phase C)
   const [dhMap, setDhMap] = React.useState({});            // ma_phong → số giờ đứng tín hiệu (cảm biến DP)
@@ -46,11 +51,13 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
 
   const docSo = React.useCallback(async () => {
     if (!viewerActiveRef.current) return;
-    const [kq, dh] = await Promise.all([layChenhApTheoAhu(), layCamBienDungHinh()]);
+    const [kq, dh, pv] = await Promise.all([layChenhApTheoAhu(), layCamBienDungHinh(), layPhongTheoDoiChenhAp(khuChoPhep)]);
     if (!mountedRef.current || !viewerActiveRef.current) return;
     if (!kq.error) { setRows(kq.rows); setNapLuc(Date.now()); }
+    setLoiPhamVi(Boolean(pv.error));
+    setPhongTheoDoi(pv.error ? null : pv.phong);
     if (dh && !dh.error && dh.rows) setDhMap(Object.fromEntries(dh.rows.filter((x) => x.loai_cam_bien === "DP").map((x) => [x.ma_phong, x.so_gio_dung])));
-  }, []);
+  }, [khuChoPhep]);
   const capNhatNgay = React.useCallback(async () => {
     if (mountedRef.current) setDangTai10Phut(true);
     try {
@@ -121,9 +128,12 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
   }, [viewerActive]);
   if (!isLive) return <Card className="p-8 text-center text-[13px] text-muted">Cần kết nối dữ liệu thật (LIVE) để xem chênh áp theo AHU.</Card>;
   const dsKhu = khuChoPhep || DS_KHU;
-  const ahuPairs = [...new Set((rows || []).filter((r) => (khu === "ALL" || r.khuVuc === khu)).map((r) => `${r.khuVuc}|${r.ahu}`))].sort();
-  const chip = (v, label, on, click) => <button key={v} onClick={click} className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition ring-1 ${on ? "text-white ring-transparent" : "text-body bg-surface ring-line hover:ring-success-line"}`} style={on ? { backgroundColor: "var(--primary-solid)" } : {}}>{label}</button>;
-  const filt = (rows || []).filter((r) => (khu === "ALL" || r.khuVuc === khu) && (ahuLoc === "ALL" || r.ahu === ahuLoc));
+  const theoPhamVi = locPhongChenhAp(rows, { phamVi, phongTheoDoi, khuChoPhep });
+  const ahuPairs = [...new Set(theoPhamVi.filter((r) => (khu === "ALL" || r.khuVuc === khu)).map((r) => `${r.khuVuc}|${r.ahu}`))].sort();
+  const chip = (v, label, on, click) => <button key={v} type="button" onClick={click} aria-pressed={on} className="bms-pressure-area">{label}</button>;
+  const filt = locPhongChenhAp(theoPhamVi, { khu, ahu: ahuLoc });
+  const phongTrongBoLoc = locPhongChenhAp(rows, { khuChoPhep, khu, ahu: ahuLoc });
+  const soPhongTheoDoi = phongTheoDoi === null ? null : locPhongChenhAp(phongTrongBoLoc, { phamVi: "THEO_DOI", phongTheoDoi }).length;
   const groups = {};
   filt.forEach((r) => { const k = `${r.khuVuc} / ${r.ahu}`; (groups[k] ??= []).push(r); });
   // Màu theo NGUYÊN TẮC CẢNH BÁO (16/07): ĐỎ = vi phạm theo hướng (DP=DUOI → dưới sàn,
@@ -245,17 +255,54 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
       </div>
     </div>
   );
-  const chipDem = (nhan, so, cls) => <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 ${cls}`}><b className="tabular-nums">{so}</b> {nhan}</span>;
+  const chipDem = (nhan, so, cls) => <div className={`bms-pressure-metric ${cls}`}><b className="tabular-nums">{so}</b><span>{nhan}</span></div>;
   return (
-    <Card className="p-5">
+    <Card className="bms-pressure-panel p-4 sm:p-5">
       <SectionTitle icon={Gauge} hint="Số liệu 5 phút gần nhất">
         <span title="Nguồn: FMS">Chênh áp</span>
         {dangTai10Phut && <span className="text-[12px] font-normal text-success"> · Đang tải 10 phút gần nhất…</span>}
       </SectionTitle>
+      <div className="bms-pressure-toolbar">
+        <div className="bms-pressure-scope-row">
+          <div role="group" aria-label="Phạm vi phòng chênh áp" className="bms-pressure-scope">
+            {[["ALL", "Toàn bộ phòng", rows === null ? null : phongTrongBoLoc.length], ["THEO_DOI", "Phòng theo dõi", soPhongTheoDoi]].map(([value, label, count]) => (
+              <button key={value} type="button" aria-pressed={phamVi === value}
+                onClick={() => { setPhamVi(value); setAhuLoc("ALL"); setChiTiet(null); }}>
+                <span>{label}</span><span className="bms-pressure-scope-count">{count ?? "—"}</span>
+              </button>
+            ))}
+          </div>
+          {rows !== null && (phamVi === "ALL" || phongTheoDoi !== null) && <p className="bms-pressure-room-count">Đang hiển thị <b>{filt.length}</b> phòng</p>}
+        </div>
+        <div className="bms-pressure-filters">
+          <fieldset className="bms-pressure-area-field">
+            <legend>Khu vực</legend>
+            <div role="group" aria-label="Lọc theo khu vực" className="bms-pressure-areas">
+              {chip("ALL", "Tất cả khu", khu === "ALL", () => { setKhu("ALL"); setAhuLoc("ALL"); })}
+              {dsKhu.map(k => chip(k, `Khu ${k}`, khu === k, () => { setKhu(k); setAhuLoc("ALL"); }))}
+            </div>
+          </fieldset>
+          <label className="bms-pressure-ahu-field">
+            <span>AHU</span>
+            <select aria-label="Lọc theo AHU" value={ahuLoc === "ALL" ? "ALL" : `${khu}|${ahuLoc}`}
+              onChange={e => { const v = e.target.value; if (v === "ALL") setAhuLoc("ALL"); else { const [k, a] = v.split("|"); setKhu(k); setAhuLoc(a); } }}>
+              <option value="ALL">Tất cả AHU</option>
+              {ahuPairs.map(p => { const [k, a] = p.split("|"); return <option key={p} value={p}>{khu === "ALL" ? `Khu ${k} · ${a}` : a}</option>; })}
+            </select>
+          </label>
+        </div>
+        <p role="status" className="bms-pressure-scope-note">
+          {phamVi === "THEO_DOI"
+            ? loiPhamVi ? "Không tải được danh sách phòng cảnh báo mail. Hệ thống sẽ thử lại ở lần cập nhật tiếp theo."
+              : phongTheoDoi === null ? "Đang tải danh sách phòng theo dõi…"
+                : "Các phòng thuộc danh sách cảnh báo mail, bao gồm phòng đang đạt và phòng đặc cách."
+            : "Toàn bộ phòng có cảm biến chênh áp trong phạm vi được xem."}
+        </p>
+      </div>
       {rows !== null && filt.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="bms-pressure-summary" role="group" aria-label="Tình trạng các phòng đang hiển thị">
           {chipDem("cần xử lý", soKhongDat, soKhongDat > 0 ? "bg-danger-soft text-danger ring-danger-line" : "bg-subtle text-muted ring-line")}
-          {chipDem("theo dõi", soP3 + soNgoaiKhoang, (soP3 + soNgoaiKhoang) > 0 ? "bg-warning-soft text-warning ring-warning-line" : "bg-subtle text-muted ring-line")}
+          {chipDem("cần chú ý", soP3 + soNgoaiKhoang, (soP3 + soNgoaiKhoang) > 0 ? "bg-warning-soft text-warning ring-warning-line" : "bg-subtle text-muted ring-line")}
           {chipDem("đứng tín hiệu", soDh, soDh > 0 ? "bg-warning-soft text-warning ring-warning-line" : "bg-subtle text-muted ring-line")}
           {chipDem("thiếu dữ liệu", soMatDuLieu, soMatDuLieu > 0 ? "bg-missing-soft text-missing ring-line" : "bg-subtle text-muted ring-line")}
           {chipDem("đạt", soDat, "bg-subtle text-muted ring-line")}
@@ -266,17 +313,17 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
         const coChuoi = filt.filter((r) => r.coDuLieu !== false && !laDungHinh(r) && Array.isArray(r.chuoi) && r.chuoi.length > 0);
         const duoiGH = coChuoi.filter((r) => r.ghDuoi != null && r.chuoi.some((p2) => Number(p2.v) < r.ghDuoi));
         const trenGH = coChuoi.filter((r) => !duoiGH.includes(r) && r.ghTren != null && r.chuoi.some((p2) => Number(p2.v) > r.ghTren));
-        const soPhut = coChuoi[0] ? coChuoi[0].chuoi.length * 5 : 40;
+        const soPhut = coChuoi[0] ? coChuoi[0].chuoi.length * 5 : null;
         return (
           <div className="mt-3 rounded-2xl ring-1 ring-line px-4 py-3">
-            <p className="text-[12px] font-semibold uppercase tracking-wider text-muted">Diễn biến {soPhut} phút gần nhất</p>
-            <p className={`mt-1 text-[13px] ${duoiGH.length ? "text-danger font-medium" : "text-body"}`}>
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-muted">{soPhut ? `Diễn biến ${soPhut} phút gần nhất` : "Diễn biến gần đây"}</p>
+            {coChuoi.length > 0 ? <p className={`mt-1 text-[13px] ${duoiGH.length ? "text-danger font-medium" : "text-body"}`}>
               {duoiGH.length
                 ? <><b>{duoiGH.length}</b> phòng có điểm DƯỚI giới hạn: {duoiGH.slice(0, 6).map((r) => r.maPhong).join(", ")}{duoiGH.length > 6 ? "…" : ""}</>
                 : "Không phòng nào tụt dưới giới hạn"}
               {trenGH.length > 0 && <span className="text-warning font-medium"> · {trenGH.length} phòng có điểm trên giới hạn</span>}
-              <span className="text-muted font-normal"> — xem chấm đỏ/vàng trên dòng diễn biến của từng phòng.</span>
-            </p>
+              <span className="text-muted font-normal"> trong {coChuoi.length}/{filt.length} phòng có chuỗi số đo. Xem chấm đỏ hoặc vàng trên dòng diễn biến của từng phòng.</span>
+            </p> : <p className="mt-1 text-[13px] text-muted">Chưa có chuỗi số đo để đánh giá diễn biến gần đây.</p>}
             {(suCoMo.length > 0 || suCoDong.length > 0) ? (
               <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
                 {suCoMo.length > 0 && (
@@ -297,17 +344,6 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
           </div>
         );
       })()}
-      <div className="flex flex-wrap items-center gap-2 mt-3">
-        <span className="text-[12px] font-semibold text-muted uppercase tracking-wider mr-1">Khu vực</span>
-        {chip("ALL", "Tất cả", khu === "ALL", () => { setKhu("ALL"); setAhuLoc("ALL"); })}
-        {dsKhu.map((k) => chip(k, `Khu ${k}`, khu === k, () => { setKhu(k); setAhuLoc("ALL"); }))}
-        {ahuPairs.length > 0 && (
-          <select value={ahuLoc === "ALL" ? "ALL" : `${khu}|${ahuLoc}`} onChange={(e) => { const v = e.target.value; if (v === "ALL") setAhuLoc("ALL"); else { const [k, a] = v.split("|"); setKhu(k); setAhuLoc(a); } }} className="rounded-xl bg-surface ring-1 ring-line px-3 py-1.5 text-[12px] text-body outline-none ml-1">
-            <option value="ALL">AHU: tất cả</option>
-            {ahuPairs.map((p) => { const [k, a] = p.split("|"); return <option key={p} value={p}>{khu === "ALL" ? `Khu ${k} · ${a}` : a}</option>; })}
-          </select>
-        )}
-      </div>
       {/* 11/08 — BĂNG BÁO MẤT NGUỒN (giữ nguyên logic; đây là banner DUY NHẤT được to). */}
       {rows !== null && soMatDuLieu > 0 && (
         <div className="mt-3 rounded-xl bg-danger-soft px-3.5 py-2.5 ring-1 ring-danger-line">
@@ -325,6 +361,7 @@ function ChenhApTheoAhu({ isLive, khuChoPhep = null, active = true, suCoMo = [],
         </div>
       )}
       {rows === null ? <div className="mt-3 h-24 rounded-2xl bg-subtle animate-pulse" />
+        : phamVi === "THEO_DOI" && phongTheoDoi === null ? null
         : filt.length === 0 ? <p className="mt-3 text-[13px] text-muted">Không có phòng chênh áp trong phạm vi lọc.</p>
         : (() => {
           // 17/08 (chủ hệ thống): tab chỉnh chính — mọi phòng cùng AHU hiện ĐỦ, không thu gọn

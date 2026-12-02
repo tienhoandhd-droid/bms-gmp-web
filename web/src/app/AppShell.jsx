@@ -26,9 +26,9 @@ import {
   AlertTriangle, CheckCircle2, HelpCircle, Clock, ChevronRight, X, FileText,
   TrendingUp, Gauge, CircleDot, Check, ChevronDown, Bell, BellOff, Mail, Cpu,
   Wind, FileBarChart, LayoutDashboard, AlertOctagon, Building2, LineChart as LineIcon,
-  ScrollText, Settings as Cog, Wifi, Printer, Plus, Trash2, Search, LogIn, LogOut,
+  ScrollText, Settings as Cog, Wifi, Printer, Plus, Trash2, Search,
   User, Eye, SlidersHorizontal, History, Pencil, KeyRound, Layers, Minus, Save, GitBranch, Power,
-  Radio, RefreshCw, ClipboardList, Sun, Moon, ArrowLeft
+  Radio, RefreshCw, ClipboardList
 } from "lucide-react";
 import logoCpc1hn from "../assets/logo-cpc1hn.png";
 
@@ -89,6 +89,7 @@ import IncidentProcessOverview from "../components/process/IncidentProcessOvervi
 import InspectorDrawer from "../components/layout/InspectorDrawer";
 import TimKiemChung from "../components/navigation/TimKiemChung";
 import LenDauTrang from "../components/navigation/LenDauTrang";
+import AppHeader from "../components/layout/AppHeader";
 import { fmtPhut } from "../lib/dinhDang";
 
 
@@ -822,28 +823,17 @@ export default function AppShell() {
       {/* Phase A (báo cáo 9): sidebar desktop + bottom-nav mobile thay dải 10 tab; bỏ blob trang trí. */}
       <DesktopSidebar tab={tab} setTab={setTab} role={role} badges={{ events: p12Open }} />
       <div className="bms-workspace relative flex-1 min-w-0 mx-auto">
-        <header className="bms-header flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            {daChuyenTrang && <button type="button" onClick={() => window.history.back()} className="bms-icon-button" aria-label="Quay lại trang trước" title="Quay lại trang trước"><ArrowLeft className="h-4 w-4" strokeWidth={1.9} /></button>}
-            <div className="lg:hidden rounded-2xl bg-surface px-2 ring-1 ring-line flex items-center justify-center h-[44px] w-[44px] shrink-0" style={cardShadow}><CpcLogo className="h-9 w-9" /></div>
-            <div className="flex flex-col justify-center min-w-0"><p className="bms-page-context"><span>{NAV_GROUPS.find(g => g.items.some(t => t.k === tab))?.label || "BMS"}</span><span aria-hidden="true">/</span><span>Phòng sạch</span></p><h1 id="bms-page-heading" tabIndex={-1} className="bms-page-title text-strong">{(NAV_ITEMS.find((t) => t.k === tab) || {}).label || "Giám sát HVAC phòng sạch"}</h1></div>
-          </div>
-          <div className="flex items-center gap-2.5 flex-wrap justify-end ml-auto">
-            <div className="hidden md:block"><SystemHealthStrip inline isLive={isLive} matNguon={matNguon} dangTai={live.dangTai} capNhatLuc={live.capNhatLuc} thieuDL={kpis.thieuDL || 0} suCoCanXuLy={p12Open} loi={live.loi} sucKhoe={live.sucKhoe} /></div>
-            {isLive && <SucKhoeWidget sk={live.sucKhoe} dangTai={live.dangTai} />}
-            <TimKiemChung trang={visibleTabs} phong={roomsXem} suCo={incidentsXem} onChon={chonKetQuaTim} />
-            <button type="button" onClick={inTrangDangXem} className="bms-icon-button" aria-label="In trang đang xem" title={tab === "trend" ? "In (đang xem 1 phòng → in báo cáo phòng)" : "In trang đang xem"}><Printer className="h-4 w-4" strokeWidth={1.9} /></button>
-            <button onClick={toggleTheme}
-              className="bms-icon-button"
-              title={resolvedTheme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-              aria-label={resolvedTheme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>
-              {resolvedTheme === "dark" ? <Sun className="h-4 w-4" strokeWidth={1.9} /> : <Moon className="h-4 w-4" strokeWidth={1.9} />}
-            </button>
-            {user ? <div className="bms-account" style={cardShadow}><div className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-sm font-semibold" style={{ background: "var(--primary-solid)" }}>{user.name[0]}</div><div className="bms-account-name leading-tight"><p className="text-xs font-semibold" style={{ color: "var(--text-default)" }}>{user.name}</p><p className="text-tk-xs font-medium" style={{ color: "var(--primary)" }}>{ROLE_VI[user.role] || user.role}</p></div><button onClick={() => setPwOpen(true)} className="bms-icon-button" aria-label="Đổi mật khẩu" title="Đổi mật khẩu"><KeyRound className="w-4 h-4" strokeWidth={1.8} /></button><button onClick={() => { setUser(null); if (isLive) authDangXuat(); }} className="bms-icon-button" aria-label="Đăng xuất" title="Đăng xuất"><LogOut className="w-4 h-4" strokeWidth={1.8} /></button></div>
-              : <button onClick={() => setLoginOpen(true)} aria-label="Đăng nhập" className="flex items-center gap-2 rounded-lg px-3 sm:px-4 text-tk-sm font-semibold text-white h-11" style={{ background: "var(--primary-solid)", ...cardShadow }}><LogIn className="w-4 h-4" strokeWidth={1.8} /> <span className="hidden sm:inline">Đăng nhập</span></button>}
-          </div>
-          <div className="w-full md:hidden -mt-1"><SystemHealthStrip inline isLive={isLive} matNguon={matNguon} dangTai={live.dangTai} capNhatLuc={live.capNhatLuc} thieuDL={kpis.thieuDL || 0} suCoCanXuLy={p12Open} loi={live.loi} sucKhoe={live.sucKhoe} /></div>
-        </header>
+        <AppHeader
+          title={(NAV_ITEMS.find(t => t.k === tab) || {}).label || "Giám sát HVAC phòng sạch"}
+          context={NAV_GROUPS.find(g => g.items.some(t => t.k === tab))?.label}
+          user={user} roleLabel={ROLE_VI[user?.role] || user?.role} theme={resolvedTheme}
+          onBack={daChuyenTrang ? () => window.history.back() : null}
+          tools={<><TimKiemChung trang={visibleTabs} phong={roomsXem} suCo={incidentsXem} onChon={chonKetQuaTim} /><button type="button" onClick={inTrangDangXem} className="bms-icon-button" aria-label="In trang đang xem" title={tab === "trend" ? "In (đang xem 1 phòng → in báo cáo phòng)" : "In trang đang xem"}><Printer className="h-4 w-4" strokeWidth={1.9} /></button></>}
+          onToggleTheme={toggleTheme} onPassword={() => setPwOpen(true)} onLogin={() => setLoginOpen(true)}
+          onLogout={() => { setUser(null); if (isLive) authDangXuat(); }}
+          status={<SystemHealthStrip inline isLive={isLive} matNguon={matNguon} dangTai={live.dangTai} capNhatLuc={live.capNhatLuc} thieuDL={kpis.thieuDL || 0} suCoCanXuLy={p12Open} loi={live.loi} sucKhoe={live.sucKhoe} />}
+          health={isLive ? <SucKhoeWidget sk={live.sucKhoe} dangTai={live.dangTai} /> : null}
+        />
 
         {/* Báo cáo (10): bình thường nằm GỌN trong header; chỉ bất thường mới có ribbon riêng */}
         {(matNguon || (isLive && live.loi)) && (
