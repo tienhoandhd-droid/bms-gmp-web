@@ -54,7 +54,7 @@ test('header stays aligned with long identity/status and pressure filters change
   // chung cache tối ưu dependency hoặc cổng mặc định của Vite.
   const cacheDir = await mkdtemp(join(tmpdir(),'bms-header-pressure-'));
   t.after(() => rm(cacheDir,{recursive:true,force:true}));
-  const server = await createServer({ root, cacheDir, server:{port:0}, logLevel:'error', appType:'custom', plugins:[{
+  const server = await createServer({ root, cacheDir, server:{host:'127.0.0.1',port:0}, logLevel:'error', appType:'custom', plugins:[{
     name:'header-pressure-fixture', enforce:'pre',
     resolveId(id) { if (id === '/__bms-header-pressure.jsx') return fixtureId; },
     load(id) {
