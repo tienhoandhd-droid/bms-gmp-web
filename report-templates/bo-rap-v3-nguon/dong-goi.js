@@ -37,6 +37,7 @@ const duoi = `
   var R = __require('rap-bao-cao.node');
   var D = __require('dashboard.node');
   var E = __require('email.node');
+  var TQ = __require('thu-thang-quy');
 
   /* Một cửa duy nhất cho node n8n: nhận dữ liệu kỳ + dự báo + cấu hình,
    * trả cả ba đầu ra cùng phần tóm tắt cho tiêu đề thư. */
@@ -46,13 +47,26 @@ const duoi = `
     var cauHinh = Object.assign({}, cfg, { nhan_dinh: nhanDinh });
     var cap = L.phanCap(d);
     var k = d.kpi_ky_nay || {};
+    // Thư tháng/quý (26/12/2026): node n8n đưa d.chi_tiet_chenh_ap thì dùng mẫu mới. Mẫu mới lỗi thì
+    // vẫn gửi mẫu cũ để không mất báo cáo, kèm một dòng báo lỗi ở đầu thư và loi_thu_moi trong tóm tắt.
+    var thu = null, loiThuMoi = null;
+    if (d.chi_tiet_chenh_ap) {
+      try { thu = TQ.rapThu(d, cauHinh); }
+      catch (e) { loiThuMoi = String((e && e.message) || e); console.error('THU_THANG_QUY', e); }
+    }
+    if (!thu) thu = E.rapEmail(d, duBao, cauHinh);
+    if (loiThuMoi) thu = thu.replace(/(<body[^>]*>)/, function (m) {
+      return m + '<div style="font-family:Arial,sans-serif;font-size:14px;padding:13px;background:#FCEFED;color:#B42318;">'
+        + 'Mẫu thư mới bị lỗi nên thư này dùng mẫu cũ. Lỗi: ' + L.esc(loiThuMoi) + '</div>';
+    });
     return {
       bao_cao_html: R.rapBaoCao(d, duBao, cauHinh),
       dashboard_html: D.rapDashboard(d, duBao, cauHinh),
-      email_html: E.rapEmail(d, duBao, cauHinh),
+      email_html: thu,
       tom_tat: {
         ty_le_tuan_thu: k.ty_le_tuan_thu,
         so_phong_xu_ly: cap.capA_tong,
+        loi_thu_moi: loiThuMoi,
         so_gio_nghiem_trong: k.so_gio_critical,
         su_co_ngoai_ky: (cap.suCoNgoaiKy || []).length
       }
@@ -60,7 +74,7 @@ const duoi = `
   }
 
   return __require('tieu-de-ty-le').apDung({ rapTatCa: rapTatCa, locPhatHien: R.locPhatHien,
-           L: L, rapBaoCao: R.rapBaoCao, rapDashboard: D.rapDashboard, rapEmail: E.rapEmail });
+           L: L, rapBaoCao: R.rapBaoCao, rapDashboard: D.rapDashboard, rapEmail: E.rapEmail, tenKyThu: TQ.tenKy });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = BO_RAP;
 `;
@@ -75,6 +89,7 @@ const ra = dau
   + boc('rap-bao-cao.node', 'rap-bao-cao.node.js')
   + boc('dashboard.node', 'dashboard.node.js')
   + boc('email.node', 'email.node.js')
+  + boc('thu-thang-quy', 'thu-thang-quy.js')
   + boc('tieu-de-ty-le', 'tieu-de-ty-le.js')
   + duoi;
 fs.writeFileSync('bo-rap-v3.bundle.js', ra, 'utf8');

@@ -113,3 +113,15 @@ Phần mới so với cả v2:
 - Ghi `nhat_ky_chay_workflow` như v2 (v3 chưa ghi nhật ký lần chạy).
 - Khi thay: tắt lịch v2, bật lịch v3, đổi `cau_hinh.wf5_webhook_bao_cao_bu` sang
   `.../webhook/wf5v3-chay-nhap`, trả `toEmail` về `{{ $json.email_to }}`.
+
+## Thư tháng/quý trọng tâm chênh áp (26/12/2026)
+
+- Mẫu người dùng duyệt 26/12/2026, thay thư tháng/quý duyệt 09/11/2026. Thư tuần, bản in và bảng tra cứu không đổi.
+- Nguồn: `bo-rap-v3-nguon/thu-thang-quy.js`. `rapTatCa` dùng mẫu này khi dữ liệu có `chi_tiet_chenh_ap`;
+  mẫu mới lỗi thì gửi mẫu cũ kèm dòng báo lỗi ở đầu thư, và ghi `tom_tat.loi_thu_moi`.
+- Mọi nhận định tính từ số liệu. Ngưỡng nằm ở đầu tệp: mức yêu cầu 80%, "không đổi" dưới 2 điểm, "không giữ được
+  chênh áp" khi đạt dưới 20% hoặc âm liên tục từ 72 giờ tới cuối kỳ.
+- "Việc cần quyết định": (1) phòng không giữ được chênh áp; (2) kém dần bốn tuần liền, giảm từ 15 điểm;
+  (3) phòng dưới 80% có nhiều cảnh báo mà tối đa 10% được phản hồi; (4) quy trình phản hồi chưa khép kín. Mục trống tự ẩn.
+- WF5 có thêm hai node SQL chỉ đọc: "Supabase — phản hồi bộ phận (quý)" và "Supabase — chi tiết chênh áp tháng/quý".
+- Kiểm thử: trong `bo-rap-v3-nguon/` chạy `node dong-goi.js && node kiem-thu-thang-quy.js`.
