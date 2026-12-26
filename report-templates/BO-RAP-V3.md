@@ -122,6 +122,9 @@ Phần mới so với cả v2:
 - Mọi nhận định tính từ số liệu. Ngưỡng nằm ở đầu tệp: mức yêu cầu 80%, "không đổi" dưới 2 điểm, "không giữ được
   chênh áp" khi đạt dưới 20% hoặc âm liên tục từ 72 giờ tới cuối kỳ.
 - "Việc cần quyết định": (1) phòng không giữ được chênh áp; (2) kém dần bốn tuần liền, giảm từ 15 điểm;
-  (3) phòng dưới 80% có nhiều cảnh báo mà tối đa 10% được phản hồi; (4) quy trình phản hồi chưa khép kín. Mục trống tự ẩn.
+  (3) phòng dưới 20% từ 3 ngày liền, đợt kết thúc trong 30 ngày cuối kỳ, kể cả đã khá lại, tối đa 3 phòng;
+  (4) phòng dưới 80% có nhiều cảnh báo mà tối đa 10% được phản hồi, kèm tỷ lệ 5 ngày cuối kỳ;
+  (5) quy trình phản hồi chưa khép kín. Mục trống tự ẩn.
+- Tiêu đề "Thay đổi đến từ đâu" chỉ gọi tên khu khi cả khu cùng chiều; không thì gọi hai phòng lớn nhất.
 - WF5 có thêm hai node SQL chỉ đọc: "Supabase — phản hồi bộ phận (quý)" và "Supabase — chi tiết chênh áp tháng/quý".
 - Kiểm thử: trong `bo-rap-v3-nguon/` chạy `node dong-goi.js && node kiem-thu-thang-quy.js`.

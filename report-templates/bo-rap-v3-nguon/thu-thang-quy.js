@@ -8,6 +8,9 @@ const YEU_CAU = 80;            // tỷ lệ đạt tối thiểu (%)
 const KHONG_DOI = 2;           // thay đổi dưới 2 điểm phần trăm ghi "không đổi"
 const RAT_KEM = 20;            // dưới mức này coi là gần như không giữ được chênh áp
 const GIO_AM = 72;             // số giờ âm liên tục tới cuối kỳ để coi là mất chênh áp
+const DOT_NGAY = 3;            // từ ngần này ngày liền dưới RAT_KEM thì thành một đợt phải nêu, kể cả khi phòng đã khá lại
+const DOT_GAN = 30;            // chỉ nêu đợt kết thúc trong ngần này ngày cuối kỳ
+const NGAY_CUOI = 5;           // số ngày cuối kỳ dùng để nói phòng hiện ra sao
 const DAM = '#17324D', MUC = '#0F172A', PHU = '#4B5868', VIEN = '#DDE4EB', DO = '#B42318', LUC = '#166534', NEN = '#F5F8FB';
 const FF = 'font-family:Arial,Helvetica,sans-serif;';
 // Lần mở rộng phạm vi cảnh báo: cơ sở dữ liệu không lưu lịch sử này nên ghi tại đây. Chỉ hiện khi
@@ -132,6 +135,24 @@ function tinh(d, cfg) {
     .filter((z) => z.r.every((v) => v != null) && z.r[0] > z.r[1] && z.r[1] > z.r[2] && z.r[2] > z.r[3] && z.r[0] - z.r[3] >= 15 && z.r[3] < YEU_CAU)
     .sort((a, b) => (b.r[0] - b.r[3]) - (a.r[0] - a.r[3])).slice(0, 3);
   kem.sort((a, b) => (a.p.m < b.p.m ? -1 : 1)); kem.forEach((z) => daVao.add(z.p.m));
+  // Đợt nhiều ngày liền dưới RAT_KEM. Có đợt rồi khá lại thì tỷ lệ cả kỳ không lộ ra, nên xét theo ngày.
+  const theoNgay = (m) => ct.ngay.filter((z) => z[0] === m && Number(z[2]) > 0).map((z) => ({ ngay: z[1], ghi: Number(z[2]), k: Number(z[3]) })).sort((a, b) => (a.ngay < b.ngay ? -1 : 1));
+  const gopNgay = (q) => (q.length ? 100 - 100 * tong(q, (z) => z.k) / tong(q, (z) => z.ghi) : null);
+  const cuoiKy = (m) => gopNgay(theoNgay(m).filter((z) => z.ngay > congNgay(den, -NGAY_CUOI)));
+  const dotDai = (m) => {
+    const ds = []; let q = [];
+    theoNgay(m).forEach((z) => {
+      if (q.length && z.ngay !== congNgay(q[q.length - 1].ngay, 1)) q = [];
+      if (gopNgay([z]) >= RAT_KEM) { q = []; return; }
+      q.push(z); if (q.length === DOT_NGAY) ds.push(q);
+    });
+    return ds.filter((z) => z[z.length - 1].ngay > congNgay(den, -DOT_GAN)).sort((a, b) => b.length - a.length)[0];
+  };
+  const dot = ph.filter((p) => !daVao.has(p.m)).map((p) => ({ p, q: dotDai(p.m) })).filter((z) => z.q)
+    .map((z) => { const a = z.q[0].ngay, b = z.q[z.q.length - 1].ngay;
+      return { p: z.p, tu: a, den: b, so: z.q.length, v: gopNgay(z.q), sc: SC.filter((y) => y.m === z.p.m && y.mo < moc(congNgay(b, 1)) && (!y.dong || y.dong > moc(a))) }; })
+    .sort((a, b) => b.so - a.so).slice(0, 3);
+  dot.forEach((z) => daVao.add(z.p.m));
   const imAll = ph.filter((p) => !daVao.has(p.m) && p.v < YEU_CAU && TP[p.m] && TP[p.m].so_su_co >= (thang ? 5 : 10) && TP[p.m].co_tac_dong <= 0.1 * TP[p.m].so_su_co)
     .sort((a, b) => TP[b.m].so_su_co - TP[a.m].so_su_co);
   const im = imAll.filter((p) => p.khu === imAll[0].khu).slice(0, 2).sort((a, b) => a.v - b.v);
@@ -144,14 +165,15 @@ function tinh(d, cfg) {
     if (!g) return null;
     return c === 'tb' ? tong(q, (y) => y.tb * y.ghi) / g : c === 'dat' ? 100 - 100 * tong(q, (y) => y.oos) / g : 100 * tong(q, (y) => y[c]) / g;
   };
-  return { d, ky, thang, tu, den, ph, ma, dp, dpT, tile, tuan, tuanDu, thangCon, SC, cb, dangMo, lapLai, kyPH, R, R0, ipc, bt, idBt, TP, LP, am, mat, kem, im,
+  return { d, ky, thang, tu, den, ph, ma, dp, dpT, tile, tuan, tuanDu, thangCon, SC, cb, dangMo, lapLai, kyPH, R, R0, ipc, bt, idBt, TP, LP, am, mat, kem, dot, im, cuoiKy,
     TA, ta, kTr, kN, khuP, ahu, ten, gh, truoc, khu: (cfg && cfg.khu) || null, ct, sc: kyPH[0].su_co };
 }
 
-/** Cụm phòng hoặc khu kéo tỷ lệ lên/xuống: khu chiếm từ một nửa phần thay đổi thì gọi tên khu, không thì hai phòng lớn nhất. */
-function nguonThayDoi(ds, nhieuKhu) {
+/** Cụm phòng hoặc khu kéo tỷ lệ lên/xuống: chỉ gọi tên khu khi CẢ khu (tính mọi phòng, cả tăng lẫn giảm) cùng chiều
+ *  và bằng từ một nửa phần thay đổi; không thì gọi hai phòng lớn nhất. */
+function nguonThayDoi(ds, nhieuKhu, ph) {
   const t = tong(ds, (p) => p.gop), khu = {};
-  ds.forEach((p) => { khu[p.khu] = (khu[p.khu] || 0) + p.gop; });
+  ph.forEach((p) => { if (p.gop != null) khu[p.khu] = (khu[p.khu] || 0) + p.gop; });
   const k = Object.keys(khu).find((z) => khu[z] / t >= 0.5);
   return nhieuKhu && k && ds.filter((p) => p.khu === k).length > 2 ? 'khu ' + k : noi(ds.slice(0, 2).map((p) => p.m));
 }
@@ -231,10 +253,21 @@ function rapThu(d, cfg) {
     viec.push([`${noi(ds.map((p) => p.m))}: kém dần bốn tuần liền`, t.kem.map((z) => `${z.p.m} từ ${pc(z.r[0])} xuống ${pc(z.r[3])}`).join(', ') + '.' + (ds.length > 1 && a.length === 1 && a[0] ? ` ${hoa(chuSo(ds.length))} phòng này cùng cụm ${esc(a[0])}.` : ''),
       [['IPC', 'xác minh cửa và thao tác trong khung giờ không đạt'], ['Cơ điện', 'điều chỉnh chênh áp' + cum(ds)]], DO]);
   }
+  if (t.dot.length) {
+    const ds = t.dot.map((z) => z.p), cau = t.dot.map((z) => {
+      const cuoi = t.cuoiKy(z.p.m), luot = tong(z.sc, (y) => y.luot), baoCD = t.ipc.some((c) => c.hanh_dong === 'ipc_bao_co_dien' && z.sc.some((y) => y.id === String(c.ma_su_co)));
+      return `${z.p.m} chỉ đạt ${pc(z.v)} trong ${z.so} ngày liền, ${nm(z.tu)} đến ${nm(z.den)}${luot ? `, đã có ${nghin(luot)} lượt thư` : ''}.`
+        + (baoCD ? ` IPC đã báo Cơ điện${R.MEP.responded ? '' : ', Cơ điện chưa phản hồi'}.` : '')
+        + (z.den === t.den ? ' Đến hết kỳ vẫn chưa khá lại.' : cuoi == null ? '' : ` ${hoa(chuSo(NGAY_CUOI))} ngày cuối kỳ đạt ${pc(cuoi)}.`);
+    });
+    viec.push([`${noi(ds.map((p) => p.m))}: chênh áp dưới giới hạn nhiều ngày liền`, cau.join(' '),
+      [['IPC', 'xác minh phòng có hoạt động trong những ngày đó không'], ['Cơ điện', 'cho biết đã xử lý gì' + cum(ds)]], DO]);
+  }
   if (t.im.length) {
+    const cuoi = t.im.map((p) => t.cuoiKy(p.m)), khaLai = cuoi.every((v) => v != null && v >= YEU_CAU);
     const ds = t.im, c = tong(ds, (p) => TP[p.m].so_su_co), h = tong(ds, (p) => TP[p.m].co_tac_dong);
-    viec.push([`${noi(ds.map((p) => p.m))}: ${c} cảnh báo, ${h || 'chưa có'} phản hồi`, `Đây là ${ds.length > 1 ? 'các phòng' : 'phòng'} khu ${esc(ds[0].khu)} báo nhiều mà gần như không ai phản hồi. ` + ds.map((p) => `${p.m} đạt ${pc(p.v)}${p.vt == null ? '' : `, ${ktr} ${pc(p.vt)}`}.`).join(' '),
-      [['IPC ' + tenKhuIPC(ds[0].khu).replace('Khu', 'khu'), 'xác minh tình trạng phòng và phản hồi cảnh báo'], ['Cơ điện', 'điều chỉnh chênh áp ' + (ds.length > 1 ? chuSo(ds.length) + ' phòng' : 'phòng này')]], DAM]);
+    viec.push([`${noi(ds.map((p) => p.m))}: ${c} cảnh báo, ${h || 'chưa có'} phản hồi`, `Đây là ${ds.length > 1 ? 'các phòng' : 'phòng'} khu ${esc(ds[0].khu)} báo nhiều mà gần như không ai phản hồi. ` + ds.map((p, i) => `${p.m} đạt ${pc(p.v)}${p.vt == null ? '' : `, ${ktr} ${pc(p.vt)}`}${cuoi[i] == null ? '' : `, ${chuSo(NGAY_CUOI)} ngày cuối kỳ ${pc(cuoi[i])}`}.`).join(' '),
+      [['IPC ' + tenKhuIPC(ds[0].khu).replace('Khu', 'khu'), 'xác minh tình trạng phòng và phản hồi cảnh báo'], ['Cơ điện', khaLai ? 'theo dõi tiếp, điều chỉnh nếu lại dưới ' + YEU_CAU + '%' : 'điều chỉnh chênh áp ' + (ds.length > 1 ? chuSo(ds.length) + ' phòng' : 'phòng này')]], DAM]);
   }
   if (sc.tong && (chuaThanh || (R.MEP.denominator && !R.MEP.responded))) viec.push(['Khép kín quy trình phản hồi cảnh báo', `IPC phản hồi ${R.IPC.responded}/${R.IPC.denominator} cảnh báo, ${R.MEP.denominator ? `Cơ điện ${R.MEP.responded}/${R.MEP.denominator}` : 'Cơ điện chưa nhận thư nào'}.${sc.khac_phuc ? '' : ' Chưa ai ghi nhận kết quả khắc phục nên không biết việc nào đã làm xong.'}`,
     [['Quản lý', 'chốt thời hạn phản hồi, và có báo thẳng Cơ điện khi IPC không phản hồi hay không'], ['Trực hồ sơ lô', 'điều phối và nhắc hằng ngày']], DAM]);
@@ -251,7 +284,7 @@ function rapThu(d, cfg) {
     };
     const mocD = (a, v) => `<tr><td class="o" colspan="3" style="font-size:14px;font-weight:700;color:${DAM};padding:8px;background:${NEN};">${a}</td><td align="right" style="font-size:16px;font-weight:700;color:${DAM};padding:8px 0;background:${NEN};">${pc(v)}</td></tr>`;
     const nk = cacKhu.length > 1, tieu = thang && troi ? `${troi.m} góp ${vn(Math.abs(troi.gop))} trong ${vn(Math.abs(doi))} điểm ${doi > 0 ? 'tăng' : 'giảm'} chênh áp`
-      : hoa([len.length ? nguonThayDoi(len, nk) + ' kéo chênh áp lên' : '', xuong.length ? nguonThayDoi(xuong, nk) + ' kéo xuống' : ''].filter(Boolean).join(', ') || 'Không phòng nào thay đổi đáng kể');
+      : hoa([len.length ? nguonThayDoi(len, nk, ph) + ' kéo chênh áp lên' : '', xuong.length ? nguonThayDoi(xuong, nk, ph) + ' kéo xuống' : ''].filter(Boolean).join(', ') || 'Không phòng nào thay đổi đáng kể');
     const loai = t.mat.slice(0, 3), con = ph.filter((p) => !loai.includes(p));
     khoiDoi = muc('Thay đổi đến từ đâu', tieu, `Mỗi phòng làm tỷ lệ chung của ${n} phòng theo dõi tăng hay giảm bao nhiêu điểm so với ${ktr}.`) + T + mocD(tr, dpT) + ds.map(hg).join('') + mocD(nay, dp) + '</table>'
       + (loai.length && con.length ? `<div style="font-size:14px;line-height:1.55;color:${MUC};margin-top:13px;">Nếu không tính ${noi(loai.map((p) => p.m))}, ${con.length} phòng còn lại đạt <b>${pc(100 - 100 * tong(con, (p) => p.k) / tong(con, (p) => p.ghi))}</b>.</div>` : '');
@@ -368,4 +401,4 @@ function rapThu(d, cfg) {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only"><title>Báo cáo phòng sạch ${ten}</title><style>${css}</style></head><body style="margin:0;padding:0;background:#E6ECF2;${FF}"><div style="display:none;max-height:0;overflow:hidden;">Chênh áp ${pc(dp)}, ${dat ? 'đạt' : 'chưa đạt'}. ${sc.tong} cảnh báo, IPC phản hồi ${pc(R.IPC.rate_pct)}.</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${FF}"><tr><td align="center" style="padding:21px 0;"><!--[if mso]><table width="720"><tr><td><![endif]--><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:720px;background:#ffffff;${FF}text-align:left;">${than}</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
 }
 
-module.exports = { rapThu, tinh, tenKy };
+module.exports = { nguonThayDoi, rapThu, tinh, tenKy };
