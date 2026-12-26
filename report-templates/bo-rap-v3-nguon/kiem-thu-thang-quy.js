@@ -29,7 +29,7 @@ const ca = {
   },
   'phòng mất chênh áp được gọi đúng tên': () => {
     const s = chu(rapThu(gia((m) => (m === 'X4.A' ? 100 : 5)), {}));
-    assert(s.includes('1. X4.A: không giữ được chênh áp') && s.includes('X4.A không có điểm đo nào đạt trong cả kỳ') && s.includes('Khu C4 yếu nhất'));
+    assert(s.includes('1. X4.A: không giữ được chênh áp') && s.includes('X4.A không có điểm đo nào đạt trong cả kỳ') && s.includes('Khu C4 yếu nhất') && s.includes('Yêu cầu chênh áp từ 10 Pa trở lên.') && !/giới hạn dưới/i.test(s));
   },
   'kém dần bốn tuần, và không báo khi chỉ dao động': () => {
     assert(chu(rapThu(gia((m, w) => (m === 'X1.A' ? [5, 20, 40, 70][w] : 5)), {})).includes('X1.A: kém dần bốn tuần liền'));
@@ -44,7 +44,7 @@ const ca = {
   'phòng mất chênh áp nhiều ngày rồi khá lại vẫn được nêu': () => {
     const h = (n, w) => gia(() => 5, (d) => { d.chi_tiet_chenh_ap.ngay.filter((z) => z[0] === 'X1.B' && z[1] >= '2027-02-10').slice(0, n).forEach((z) => { z[3] = 97; }); if (w) w(d); });
     const s = chu(rapThu(h(6), {}));
-    assert(s.includes('X1.B: chênh áp dưới giới hạn nhiều ngày liền') && s.includes('X1.B chỉ đạt 3,0% trong 6 ngày liền, 10/02 đến 15/02. Năm ngày cuối kỳ đạt 95,0%.'));
+    assert(s.includes('X1.B: chênh áp thấp hơn mức tối thiểu nhiều ngày liền') && s.includes('X1.B chỉ đạt 3,0% trong 6 ngày liền, 10/02 đến 15/02. Năm ngày cuối kỳ đạt 95,0%.'));
     assert(!chu(rapThu(h(2), {})).includes('nhiều ngày liền'), 'hai ngày thì chưa nêu');
     assert(chu(rapThu(h(99), {})).includes('Đến hết kỳ vẫn chưa khá lại'));
     assert(!chu(rapThu(h(6, (d) => { d.chi_tiet_chenh_ap.ngay = d.chi_tiet_chenh_ap.ngay.filter((z) => z[0] !== 'X1.B' || !['2027-02-12', '2027-02-15'].includes(z[1])); }), {})).includes('nhiều ngày liền'), 'ngày không có số đo thì đứt đợt');

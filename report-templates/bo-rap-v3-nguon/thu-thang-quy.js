@@ -242,7 +242,7 @@ function rapThu(d, cfg) {
       else if (t.am[p.m]) { const g = gioVN(t.am[p.m].luc); cau.push(`Từ ${g.gio} ngày ${nm(g.ngay)} đến hết kỳ, chênh áp trung bình giờ của ${p.m} luôn âm.`); }
       else cau.push(`${p.m} chỉ đạt ${pc(p.v)}.`);
     });
-    if (ghd.length === 1) cau.push(`Giới hạn dưới là ${pa(ghd[0])} Pa.`);
+    if (ghd.length === 1) cau.push(`Yêu cầu chênh áp từ ${pa(ghd[0])} Pa trở lên.`);
     const luot = ds.map((p) => [p.m, tong(moCua.filter((z) => z.m === p.m), (z) => z.luot)]).filter((z) => z[1]);
     if (luot.length) cau.push(`Trong kỳ đã có ${noi(luot.map(([m, v]) => `${nghin(v)} lượt thư về ${m}`))}.`);
     if (moCua.length && moCua.every((z) => !z.coDien)) cau.push(`<b>Cơ điện chưa nhận thư nào về ${moCua.length > 1 ? chuSo(moCua.length) + ' sự cố' : 'sự cố'} này.</b>`);
@@ -260,7 +260,7 @@ function rapThu(d, cfg) {
         + (baoCD ? ` IPC đã báo Cơ điện${R.MEP.responded ? '' : ', Cơ điện chưa phản hồi'}.` : '')
         + (z.den === t.den ? ' Đến hết kỳ vẫn chưa khá lại.' : cuoi == null ? '' : ` ${hoa(chuSo(NGAY_CUOI))} ngày cuối kỳ đạt ${pc(cuoi)}.`);
     });
-    viec.push([`${noi(ds.map((p) => p.m))}: chênh áp dưới giới hạn nhiều ngày liền`, cau.join(' '),
+    viec.push([`${noi(ds.map((p) => p.m))}: chênh áp thấp hơn mức tối thiểu nhiều ngày liền`, cau.join(' '),
       [['IPC', 'xác minh phòng có hoạt động trong những ngày đó không'], ['Cơ điện', 'cho biết đã xử lý gì' + cum(ds)]], DO]);
   }
   if (t.im.length) {
@@ -326,8 +326,8 @@ function rapThu(d, cfg) {
   const caoP = ph.filter((p) => p.cao >= 40).sort((a, b) => b.cao - a.cao), khongPH = ph.filter((p) => TP[p.m] && TP[p.m].so_su_co && !TP[p.m].co_tac_dong).length, chiThap = String(t.ct.huong_dp || '').toUpperCase() === 'DUOI';
   const khoiPhong = muc('Từng phòng theo dõi', khongPH ? `${khongPH} phòng có cảnh báo nhưng không ai phản hồi` : kemP.length ? `${kemP.length} trong ${n} phòng dưới mức yêu cầu 80%` : `Cả ${n} phòng đều đạt mức yêu cầu 80%`, kemP.length ? `Bản đồ gồm ${kemP.length} phòng dưới 80%. Mỗi ô là một ${thang ? 'ngày' : 'tuần'}, màu càng đậm thì tỷ lệ đạt chênh áp càng thấp.` : '')
     + banDo + B + '<tr>' + th('Phòng') + th('Tỷ lệ đạt', 1) + th('Cảnh báo', 1) + th('Có phản hồi', 1) + th('Báo lại 24 giờ', 1) + '</tr>' + ph.map(dongP).join('') + '</table>'
-    + duoi(`Dưới tên phòng: chênh áp trung bình / giới hạn dưới. Dưới tỷ lệ đạt: số điểm thay đổi so với ${ktr}, dưới ${KHONG_DOI} điểm ghi “không đổi”. Phản hồi tính IPC, Cơ điện, QA. Báo lại tính trên số cảnh báo đã đóng.`)
-    + (chiThap && caoP.length ? `<div style="font-size:14px;line-height:1.6;color:${MUC};margin-top:13px;padding:13px;background:${NEN};border:1px solid ${VIEN};"><b>Khoảng trống của cảnh báo:</b> hệ thống chỉ cảnh báo khi chênh áp thấp. Phòng có nhiều số đo vượt giới hạn trên: ${caoP.map((p) => `${p.m} (${pc(p.cao)})`).join(', ')}. Những lần này không tạo cảnh báo và không nằm trong tỷ lệ của bảng.</div>` : '');
+    + duoi(`Dưới tên phòng: chênh áp trung bình / mức tối thiểu phải đạt. Dưới tỷ lệ đạt: số điểm thay đổi so với ${ktr}, dưới ${KHONG_DOI} điểm ghi “không đổi”. Phản hồi tính IPC, Cơ điện, QA. Báo lại tính trên số cảnh báo đã đóng.`)
+    + (chiThap && caoP.length ? `<div style="font-size:14px;line-height:1.6;color:${MUC};margin-top:13px;padding:13px;background:${NEN};border:1px solid ${VIEN};"><b>Khoảng trống của cảnh báo:</b> hệ thống chỉ cảnh báo khi chênh áp thấp. Phòng có nhiều số đo vượt mức tối đa: ${caoP.map((p) => `${p.m} (${pc(p.cao)})`).join(', ')}. Những lần này không tạo cảnh báo và không nằm trong tỷ lệ của bảng.</div>` : '');
 
   // ---- Theo khu
   const dm = ((d.dp_phong_theo_doi || {}).ky || [{}])[0].diem || {};
@@ -392,7 +392,7 @@ function rapThu(d, cfg) {
 
   // ---- Cuối thư
   const phu = (d.do_tin_cay_du_lieu || {}).do_phu_pct, link = cfg.link_dashboard;
-  const ghi = `<div style="font-size:13px;line-height:1.65;color:${PHU};"><b style="color:${DAM};">Cách đọc số liệu.</b> Tỷ lệ đạt chênh áp bằng số điểm đo ${chiThap ? 'không thấp hơn giới hạn dưới' : 'trong giới hạn'} chia tổng số điểm đo. Nhiệt độ, độ ẩm và tỷ lệ gộp ba chỉ tiêu tính cả hai phía giới hạn; tỷ lệ gộp tính trên ${(d.kpi_ky_nay || {}).tong_phong_co_du_lieu || d.tat_ca_phong.length} phòng, nên không so trực tiếp được. “Điểm” là điểm phần trăm, tính từ số chưa làm tròn.${phu == null ? '' : ` Số đo có đủ ${pc(phu)} số giờ dự kiến.`}`
+  const ghi = `<div style="font-size:13px;line-height:1.65;color:${PHU};"><b style="color:${DAM};">Cách đọc số liệu.</b> Tỷ lệ đạt chênh áp bằng số điểm đo ${chiThap ? 'từ mức tối thiểu trở lên' : 'trong giới hạn'} chia tổng số điểm đo. Nhiệt độ, độ ẩm và tỷ lệ gộp ba chỉ tiêu tính cả hai phía giới hạn; tỷ lệ gộp tính trên ${(d.kpi_ky_nay || {}).tong_phong_co_du_lieu || d.tat_ca_phong.length} phòng, nên không so trực tiếp được. “Điểm” là điểm phần trăm, tính từ số chưa làm tròn.${phu == null ? '' : ` Số đo có đủ ${pc(phu)} số giờ dự kiến.`}`
     + `<br><br><b style="color:${DAM};">Xem thêm.</b> Bản in chi tiết đính kèm thư này${link ? `; <a href="${esc(link)}" style="color:#2F6690;">bảng tra cứu từng phòng</a>` : ''}. Tỷ lệ đạt ở đầu bản in tính chung nhiệt độ, độ ẩm và chênh áp hai phía của tất cả các phòng, nên khác tỷ lệ chênh áp trong thư này. Thư do hệ thống BMS tự động lập${cfg.phat_hanh ? ' lúc ' + esc(cfg.phat_hanh) : ''}.</div>`;
   const cuoiKy = congNgay(t.den, 1).slice(8) === '01' ? '' : ' · Số liệu tạm tính';
   const than = `<tr><td class="le" style="background:${DAM};padding:26px 34px;color:#ffffff;"><div style="font-size:13px;color:#BFD3E6;line-height:1.5;">Hệ thống giám sát môi trường BMS</div><div style="font-size:26px;font-weight:700;line-height:1.3;">Báo cáo phòng sạch ${ten}</div><div style="font-size:14px;line-height:1.5;color:#DCE6F0;">Chênh áp, nhiệt độ, độ ẩm · ${nm(t.tu)} đến ${nm(t.den)}/${t.den.slice(0, 4)}${cuoiKy}</div></td></tr>`
