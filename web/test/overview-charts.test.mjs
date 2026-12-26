@@ -3,10 +3,18 @@ import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Bộ nhớ đệm Vite RIÊNG: các tệp test chạy song song, dùng chung node_modules/.vite thì máy chủ này dựng lại đệm
+// lúc trang của máy chủ kia đang tải → 504 Outdated Optimize Dep, trang trắng (CI hỏng 26/12/2026).
+const demRieng = () => mkdtemp(join(tmpdir(),'bms-overview-'));
 
 test('overview exposes failing room charts and keyboard-accessible data without opening a modal', async t => {
-  const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),logLevel:'error',server:{host:'127.0.0.1',strictPort:false},define:{'import.meta.env.VITE_SUPABASE_URL':'""','import.meta.env.VITE_SUPABASE_ANON_KEY':'""'}});
-  let browser;t.after(async()=>{await browser?.close();await server.close()});await server.listen();
+  const cacheDir=await demRieng();
+  const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),cacheDir,logLevel:'error',server:{host:'127.0.0.1',strictPort:false},define:{'import.meta.env.VITE_SUPABASE_URL':'""','import.meta.env.VITE_SUPABASE_ANON_KEY':'""'}});
+  let browser;t.after(async()=>{await browser?.close();await server.close();await rm(cacheDir,{recursive:true,force:true})});await server.listen();
   browser=await puppeteer.launch({headless:true,args:['--no-sandbox']});const page=await browser.newPage();
   await page.setViewport({width:390,height:844});await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?tab=home`,{waitUntil:'networkidle2'});
   assert.ok(await page.$('.bms-failing-charts'),'overview should display failing room charts');
@@ -75,11 +83,12 @@ test('room drawer keeps 8h history but hides current values during source interr
   const source = `import React from 'react'; import {createRoot} from 'react-dom/client'; import {RoomDetailModal} from '/src/features/dashboard/DashboardParts.jsx';
     const room={id:'C1.R8',name:'Lịch sử 8h',_isLive:true,noData:false,sensors:[{k:'DP',min:10,max:30,_live:{cur:99,avg1h:99,oos1h:0,err10:0,hourly8:[{label:'08:00',avg:21},{label:'09:00',avg:22}]}}],_hourlyOOS:[{label:'08:00',oos:0}]};
     createRoot(document.getElementById('root')).render(<RoomDetailModal room={room} cfg={{}} sourceInterrupted={true} onClose={()=>{}}/>);`;
-  const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),logLevel:'error',plugins:[{
+  const cacheDir=await demRieng();
+  const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),cacheDir,logLevel:'error',plugins:[{
     name:'drawer-test-fixture',resolveId(id){if(id==='/drawer-fixture.jsx')return id},load(id){if(id==='/drawer-fixture.jsx')return source},
     configureServer(s){s.middlewares.use('/drawer-fixture.html',async (_req,res)=>{res.setHeader('content-type','text/html');res.end(await s.transformIndexHtml('/drawer-fixture.html','<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/drawer-fixture.jsx"></script></body></html>'))})}
   }],server:{host:'127.0.0.1',strictPort:false}});
-  let browser;t.after(async()=>{await browser?.close();await server.close()});await server.listen();
+  let browser;t.after(async()=>{await browser?.close();await server.close();await rm(cacheDir,{recursive:true,force:true})});await server.listen();
   browser=await puppeteer.launch({headless:true,args:['--no-sandbox']});const page=await browser.newPage();
   page.on('pageerror',e=>console.error('drawer fixture:',e.message));
   await page.setViewport({width:390,height:844});await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/drawer-fixture.html`,{waitUntil:'networkidle2'});

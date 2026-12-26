@@ -3,13 +3,20 @@ import assert from "node:assert/strict";
 import puppeteer from "puppeteer";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 test("trend scope picker exposes combobox semantics and supports keyboard selection", async (t) => {
   // Unit tests must also work on a fresh CI runner without a manually started preview.
+  // Bộ nhớ đệm Vite RIÊNG: dùng chung node_modules/.vite với test chạy song song thì máy chủ kia dựng lại đệm
+  // lúc trang này đang tải → 504 Outdated Optimize Dep, trang trắng, ô ngày không bao giờ hiện (CI hỏng 26/12/2026).
+  const cacheDir = await mkdtemp(join(tmpdir(), "bms-trend-"));
   const server = process.env.BMS_BASE_URL ? null : await createServer({
     root: WEB_ROOT,
+    cacheDir,
     logLevel: "error",
     server: { host: "127.0.0.1", strictPort: false },
     define: {
@@ -18,7 +25,7 @@ test("trend scope picker exposes combobox semantics and supports keyboard select
     },
   });
   let browser;
-  t.after(async () => { await browser?.close(); await server?.close(); });
+  t.after(async () => { await browser?.close(); await server?.close(); await rm(cacheDir, { recursive: true, force: true }); });
   if (server) await server.listen();
   const baseUrl = process.env.BMS_BASE_URL || `http://127.0.0.1:${server.httpServer.address().port}`;
   if (server) t.diagnostic(`Isolated demo server: ${baseUrl}`);
