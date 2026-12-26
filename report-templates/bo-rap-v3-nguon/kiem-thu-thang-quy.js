@@ -24,6 +24,7 @@ const ca = {
   'mọi phòng đạt, không cảnh báo: không bịa việc': () => {
     const s = chu(rapThu(gia(() => 5), {}));
     assert(s.includes('CHÊNH ÁP ĐẠT 95,0%') && s.includes('Kỳ này không có cảnh báo nào được gửi') && s.includes('Cả 3 phòng đều đạt'));
+    assert(s.includes('nên khác tỷ lệ chênh áp trong thư này'));
     assert(!s.includes('Việc cần quyết định') && !s.includes('Phần 2.') && !/NaN|undefined|null|Infinity/.test(s));
   },
   'phòng mất chênh áp được gọi đúng tên': () => {
